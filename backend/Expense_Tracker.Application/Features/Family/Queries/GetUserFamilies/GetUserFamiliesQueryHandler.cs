@@ -1,0 +1,68 @@
+using Expense_Tracker.Domain.FamilyUserFolder;
+using ErrorOr;
+using Expense_Tracker.Application.Interfaces;
+using Expense_Tracker.Contracts.Reponses.Family;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Expense_Tracker.Domain.Errors;
+
+namespace Expense_Tracker.Application.Features.Family.Queries.GetUserFamilies;
+
+public sealed class GetUserFamiliesQueryHandler(
+    IRepository<FamilyUser> familyUserRepo,
+    IFileUrlResolver fileUrlResolver
+)
+{
+    public async Task<ErrorOr<List<FamilyResponse>>> Handle(
+        GetUserFamiliesQuery request,
+        CancellationToken cancellationToken)
+    {
+        Guid userId = request.userId;
+
+        var familiesData = await familyUserRepo.Query()
+            .Where(fu => fu.UserId == userId && !fu.Family.IsDeleted)
+            .Select(fu => new
+            {
+                FamilyId = fu.Family.Id,
+                FamilyName = fu.Family.Name,
+                CurrentBudget = fu.Family.CurrentBudget,
+                FamilyBio = fu.Family.FamilyBio,
+
+                Members = familyUserRepo.Query()
+                    .Where(member => member.FamilyId == fu.Family.Id && !member.User.IsDeleted)
+                    .Select(member => new
+                    {
+                        UserId = member.UserId,
+                        FullName = member.User.FullName,
+                        ProfileImageFileId = member.User.ProfileImageFileId,
+                        IsParent = member.IsParent
+                    })
+                    .ToList()
+            })
+            .ToListAsync(cancellationToken);
+
+        var familyResponses = familiesData.Select(family =>
+        {
+            var memberProfiles = family.Members.Select(member =>
+            {
+                string? profileImageUrl = fileUrlResolver.GetUrl(member.ProfileImageFileId);
+                return new FamilyMemberProfile(
+                    UserId: member.UserId,
+                    FullName: member.FullName,
+                    ProfileImageUrl: profileImageUrl,
+                    IsParent: member.IsParent
+                );
+            }).ToList();
+
+            return new FamilyResponse(
+                Id: family.FamilyId,
+                Name: family.FamilyName,
+                CurrentBudget: family.CurrentBudget,
+                FamilyBio: family.FamilyBio,
+                Members: memberProfiles
+            );
+        }).ToList();
+
+        return familyResponses;
+    }
+}

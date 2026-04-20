@@ -1,0 +1,8 @@
+using Expense_Tracker.Contracts.Reponses.Inv;
+using Expense_Tracker.Domain.Invitation.Enums;
+
+namespace Expense_Tracker.Application.Features.Invitations.Queries;
+
+public sealed record GetReceivedInvitationsQuery(
+    Guid UserId,
+    InvitationStatus? Status = null);
